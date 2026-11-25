@@ -1,0 +1,9 @@
+# Example parameters file. Copy and edit for each dataset, then run with
+#   nextflow run main.nf -profile singularity,slurm -params-file params.yaml
+metadata:     /path/to/sample_sheet.txt       # SampleName, Condition (tab-separated)
+atlas:        /path/to/pas_atlas.bed          # PAS atlas BED (9 columns)
+counts_dir:   /path/to/counts                 # per-sample count BEDs: <SampleName><count_suffix>
+contrasts:    /path/to/contrasts.tsv          # contrast, control, treatment (tab-separated)
+outdir:       results
+count_suffix: _r1.polya_trimmed_window_merged_polya.bed
+utr3_only:    false

@@ -1,0 +1,9 @@
+# Nextflow run files
+work/
+.nextflow/
+.nextflow.log*
+# results and logs
+results/
+*.log
+*.err
+.DS_Store

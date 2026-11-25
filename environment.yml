@@ -1,0 +1,16 @@
+# Software for bin/drimseq_apa.R. Used by -profile conda; the Singularity and Docker
+# images in nextflow.config were built from the same package list.
+name: nf-drimseq
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - r-base
+  - bioconductor-drimseq
+  - bioconductor-stager
+  - bioconductor-biocparallel
+  - r-optparse
+  - r-data.table
+  - r-dplyr
+  - r-tidyr
+  - r-readr
