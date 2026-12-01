@@ -13,10 +13,16 @@ The analysis is `bin/drimseq_apa.R`. Nextflow runs it once per contrast, in para
 The repository includes a small example dataset in `test_data/`. To check that everything works on your system:
 
 ```bash
-nextflow run ulelab/nf-drimseq -r v0.1.0 -profile test,singularity,local
+nextflow run ulelab/nf-drimseq -r v0.1.1 -profile test,singularity,local
 ```
 
 Use `docker` instead of `singularity` if that is what your machine has, and `slurm` instead of `local` to submit the tasks to a cluster. Each contrast is a full genome-wide DRIMSeq run, so allow some time; results are written to `results/test/`.
+
+To check your own inputs and settings in seconds before a full run, add `-stub-run`. Nextflow then finds the input files, sets up one task per contrast and creates empty output files, without running DRIMSeq or needing a container:
+
+```bash
+nextflow run ulelab/nf-drimseq -r v0.1.1 -params-file params.yaml -stub-run
+```
 
 ## Inputs
 
@@ -39,6 +45,7 @@ Examples of every input file are in `test_data/`.
 | `--padj` | `0.05` | stageR two-stage adjusted p-value threshold |
 | `--min_change` | `0.1` | Minimum absolute change in PAS usage for significance |
 | `--seed` | `42` | Random seed |
+| `--slurm_queue` | unset | SLURM partition for the `slurm` profile; unset uses the cluster's default partition |
 
 ## Run
 
@@ -48,7 +55,7 @@ Copy `params.yaml`, fill in the paths for your dataset, then:
 nextflow run main.nf -profile singularity,slurm -params-file params.yaml -resume
 ```
 
-Profiles combine one software option (`singularity`, `docker` or `conda`) with one executor (`slurm` or `local`), for example `-profile docker,local` on a workstation. The `slurm` profile submits to the partition `cpu`; to use another partition, pass a config file containing `process.queue = '<name>'` with `-c`.
+Profiles combine one software option (`singularity`, `docker` or `conda`) with one executor (`slurm` or `local`), for example `-profile docker,local` on a workstation. The `slurm` profile submits to the cluster's default partition; set `--slurm_queue <name>` (or `slurm_queue:` in the params file) to choose one.
 
 On a SLURM cluster, the head job can itself be submitted as a batch job: edit the settings at the top of `run_nf_drimseq.sbatch`, then `sbatch run_nf_drimseq.sbatch`.
 

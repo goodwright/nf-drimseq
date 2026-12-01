@@ -55,6 +55,17 @@ process DRIMSEQ {
         --threads          ${task.cpus} \\
         --seed             ${params.seed}
     """
+
+    // Used with -stub-run: creates empty output files instead of running DRIMSeq, to check
+    // inputs, channels and outputs in seconds without a container or scheduler
+    stub:
+    """
+    mkdir -p positional_info
+    touch all_polyA_sites_${contrast}_with_change_in_usage.csv \\
+          sig_polyA_sites_${contrast}_with_change_in_usage.csv \\
+          positional_info/top2_${contrast}_sites_with_positional_info.csv \\
+          run_info.txt
+    """
 }
 
 // ---- Workflow -------------------------------------------------------------------
@@ -81,13 +92,16 @@ workflow {
         .map { row -> tuple(row.contrast, row.control, row.treatment) }
 
     DRIMSEQ(ch_contrasts, metadata, atlas, ch_counts)
-}
 
-// Report which contrasts failed: failed tasks are skipped so the others still finish,
-// matching the R script's own behaviour
-workflow.onComplete {
-    def n_failed = workflow.stats.ignoredCount
-    if (!workflow.success)  log.info "Pipeline stopped with an error. See .nextflow.log."
-    else if (n_failed > 0)  log.info "Done, but ${n_failed} contrast(s) failed and were skipped. Search .nextflow.log for 'Error is ignored'. Results in ${params.outdir}"
-    else                    log.info "Done. Results in ${params.outdir}"
+    // Report which contrasts failed: failed tasks are skipped so the others still finish,
+    // matching the R script's own behaviour. The handler runs after the workflow has
+    // finished, so it is given the run metadata and output folder up front.
+    def run    = workflow
+    def outdir = params.outdir
+    workflow.onComplete {
+        def n_failed = run.stats.ignoredCount
+        if (!run.success)  log.info "Pipeline stopped with an error. See .nextflow.log."
+        else if (n_failed > 0)  log.info "Done, but ${n_failed} contrast(s) failed and were skipped. Search .nextflow.log for 'Error is ignored'. Results in ${outdir}"
+        else                    log.info "Done. Results in ${outdir}"
+    }
 }

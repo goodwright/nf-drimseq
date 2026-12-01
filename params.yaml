@@ -7,3 +7,4 @@ contrasts:    /path/to/contrasts.tsv          # contrast, control, treatment (ta
 outdir:       results
 count_suffix: _r1.polya_trimmed_window_merged_polya.bed
 utr3_only:    false
+# slurm_queue:  cpu                            # SLURM partition (slurm profile only); omit for the default
