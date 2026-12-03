@@ -109,8 +109,8 @@ workflow {
     }
 
     // Single files are passed to every task
-    metadata = file(params.metadata, checkIfExists: true)
-    def sheet = readSampleSheet(metadata)
+    def metadata_file = file(params.metadata, checkIfExists: true)
+    def sheet = readSampleSheet(metadata_file)
     if (!sheet || !sheet[0].containsKey('Condition')) {
         error "The sample sheet ${params.metadata} needs columns 'SampleName' and 'Condition'"
     }
@@ -144,11 +144,12 @@ workflow {
     def dup = contrasts.countBy { it[0] }.findAll { it.value > 1 }.keySet()
     if (dup) error "Contrast names must be unique: ${dup.join(', ')}"
 
+    def matrix_file, atlas_file, ch_counts
     if (params.count_matrix) {
         // Check every sample is a matrix column now, so a typo fails the run rather than
         // one contrast. Names are matched as the QuantSeq pipeline writes them.
-        count_matrix = file(params.count_matrix, checkIfExists: true)
-        def columns = count_matrix.withReader { it.readLine() }.split('\t').collect { it.trim() }
+        matrix_file = file(params.count_matrix, checkIfExists: true)
+        def columns = matrix_file.withReader { it.readLine() }.split('\t').collect { it.trim() }
         def used    = contrasts.collect { [it[1], it[2]] }.flatten()
         def missing = sheet.findAll { it.Condition in used }
             .collect { it.SampleName }
@@ -156,11 +157,11 @@ workflow {
         if (missing) {
             error "Sample(s) not found in the count matrix: ${missing.join(', ')}. Matrix samples: ${columns.drop(9).join(', ')}"
         }
-        atlas     = []
-        ch_counts = Channel.value([])
+        atlas_file = []
+        ch_counts  = Channel.value([])
     } else {
-        count_matrix = []
-        atlas        = file(params.atlas, checkIfExists: true)
+        matrix_file = []
+        atlas_file  = file(params.atlas, checkIfExists: true)
         // All count files, gathered into one list so each task gets the full set.
         // The R script picks the ones it needs from the sample sheet.
         ch_counts = Channel
@@ -170,9 +171,9 @@ workflow {
 
     // One channel item per contrast -> one task per contrast
     log.info "Contrasts (treatment vs control): " + contrasts.collect { "${it[0]} = ${it[2]} vs ${it[1]}" }.join('; ')
-    ch_contrasts = Channel.fromList(contrasts)
+    def ch_contrasts = Channel.fromList(contrasts)
 
-    DRIMSEQ(ch_contrasts, metadata, atlas, ch_counts, count_matrix)
+    DRIMSEQ(ch_contrasts, metadata_file, atlas_file, ch_counts, matrix_file)
 
     // Report which contrasts failed: failed tasks are skipped so the others still finish,
     // matching the R script's own behaviour. The handler runs after the workflow has
