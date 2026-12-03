@@ -31,30 +31,30 @@ jobs:
           sed 's/^"DMSO 24hrs_1"/DMSO_24hrs_X/' flow_samples.csv > flow_samples_missing.csv
       - name: Control condition gives one task per other condition
         run: |
-          nextflow run main.nf -c flow/flow.config -stub-run --outdir stub1 \
+          nextflow run main.nf -c flow/flow.config -stub-run -c tests/ci.config --outdir stub1 \
             --count_matrix apa.pas_counts.tsv --metadata flow_samples.csv --control_condition DMSO_24hr | tee log1
           grep -q 'ADMAi_SDMAi_24hr_vs_DMSO_24hr = ADMAi_SDMAi_24hr vs DMSO_24hr' log1
           grep -q 'ADMAi_SDMAi_48hr_vs_DMSO_24hr' log1
           test -f stub1/sig_polyA_sites_ADMAi_SDMAi_48hr_vs_DMSO_24hr_with_change_in_usage.csv
       - name: Comparisons override the control condition
         run: |
-          nextflow run main.nf -c flow/flow.config -stub-run --outdir stub2 \
+          nextflow run main.nf -c flow/flow.config -stub-run -c tests/ci.config --outdir stub2 \
             --count_matrix apa.pas_counts.tsv --metadata flow_samples.csv \
             --control_condition DMSO_24hr --comparisons 'ADMAi_SDMAi_48hr:ADMAi_SDMAi_24hr' | tee log2
           grep -q 'Contrasts (treatment vs control): ADMAi_SDMAi_48hr_vs_ADMAi_SDMAi_24hr = ' log2
           if grep -q '_vs_DMSO_24hr' log2; then exit 1; fi
       - name: Unknown condition fails the run
         run: |
-          if nextflow run main.nf -c flow/flow.config -stub-run --outdir stub3 \
+          if nextflow run main.nf -c flow/flow.config -stub-run -c tests/ci.config --outdir stub3 \
             --count_matrix apa.pas_counts.tsv --metadata flow_samples.csv --control_condition DMSO > log3 2>&1; then exit 1; fi
           cat log3; grep -q 'Condition(s) not found in the sample sheet: DMSO' log3
       - name: Sample missing from the matrix fails the run
         run: |
-          if nextflow run main.nf -c flow/flow.config -stub-run --outdir stub4 \
+          if nextflow run main.nf -c flow/flow.config -stub-run -c tests/ci.config --outdir stub4 \
             --count_matrix apa.pas_counts.tsv --metadata flow_samples_missing.csv --control_condition DMSO_24hr > log4 2>&1; then exit 1; fi
           cat log4; grep -q 'Sample(s) not found in the count matrix: DMSO_24hrs_X' log4
       - name: Original inputs still work (stub)
-        run: nextflow run main.nf -profile test -stub-run --outdir stub5
+        run: nextflow run main.nf -profile test -stub-run -c tests/ci.config --outdir stub5
 
   compare:
     name: Matrix input matches count-BED input (Docker)
