@@ -144,7 +144,8 @@ workflow {
     def dup = contrasts.countBy { it[0] }.findAll { it.value > 1 }.keySet()
     if (dup) error "Contrast names must be unique: ${dup.join(', ')}"
 
-    def matrix_file, atlas_file, ch_counts
+    def matrix_file = []
+    def atlas_file  = []
     if (params.count_matrix) {
         // Check every sample is a matrix column now, so a typo fails the run rather than
         // one contrast. Names are matched as the QuantSeq pipeline writes them.
@@ -157,21 +158,19 @@ workflow {
         if (missing) {
             error "Sample(s) not found in the count matrix: ${missing.join(', ')}. Matrix samples: ${columns.drop(9).join(', ')}"
         }
-        atlas_file = []
-        ch_counts  = Channel.value([])
     } else {
-        matrix_file = []
-        atlas_file  = file(params.atlas, checkIfExists: true)
-        // All count files, gathered into one list so each task gets the full set.
-        // The R script picks the ones it needs from the sample sheet.
-        ch_counts = Channel
-            .fromPath("${params.counts_dir}/*${params.count_suffix}", checkIfExists: true)
-            .collect()
+        atlas_file = file(params.atlas, checkIfExists: true)
     }
+
+    // All count files, gathered into one list so each task gets the full set.
+    // The R script picks the ones it needs from the sample sheet.
+    ch_counts = params.count_matrix ?
+        Channel.value([]) :
+        Channel.fromPath("${params.counts_dir}/*${params.count_suffix}", checkIfExists: true).collect()
 
     // One channel item per contrast -> one task per contrast
     log.info "Contrasts (treatment vs control): " + contrasts.collect { "${it[0]} = ${it[2]} vs ${it[1]}" }.join('; ')
-    def ch_contrasts = Channel.fromList(contrasts)
+    ch_contrasts = Channel.fromList(contrasts)
 
     DRIMSEQ(ch_contrasts, metadata_file, atlas_file, ch_counts, matrix_file)
 
