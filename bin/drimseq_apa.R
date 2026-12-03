@@ -2,6 +2,9 @@
 # drimseq_apa.R
 # Differential poly(A) site usage from 3' end count tables (DRIMSeq + stageR).
 #
+# Counts come either from per-sample count BEDs plus a PAS atlas (--counts-dir, --atlas)
+# or from one PAS x sample matrix (--count-matrix, the QuantSeq pipeline's pas_counts.tsv).
+#
 # Example:
 #   Rscript drimseq_apa.R \
 #     --metadata   tso_seq_metadata.txt \
@@ -34,9 +37,13 @@ option_list <- list(
   make_option("--metadata", dest = "metadata", type = "character",
               help = "Sample sheet (tab-separated) with columns SampleName and Condition [required]"),
   make_option("--atlas", dest = "atlas", type = "character",
-              help = "PAS atlas BED (9 columns: chr, start, end, id, score, strand, ensg, hgnc, region) [required]"),
+              help = "PAS atlas BED (9 columns: chr, start, end, id, score, strand, ensg, hgnc, region) [required unless --count-matrix]"),
   make_option("--counts-dir", dest = "counts_dir", type = "character",
-              help = "Directory containing per-sample count BED files [required]"),
+              help = "Directory containing per-sample count BED files [required unless --count-matrix]"),
+  make_option("--count-matrix", dest = "count_matrix", type = "character", default = NULL,
+              help = paste("PAS x sample count matrix, e.g. pas_counts.tsv from the QuantSeq pipeline:",
+                           "columns pas_id, chr, start, end, strand, gene_id, gene_name, region, then one",
+                           "column per sample. Replaces --atlas and --counts-dir")),
   make_option("--contrasts", dest = "contrasts", type = "character",
               help = "Contrasts file (tab-separated) with columns contrast, control, treatment [required]"),
   make_option("--outdir", dest = "outdir", type = "character",
@@ -64,17 +71,18 @@ parser <- OptionParser(option_list = option_list,
                        description = "Differential PAS usage analysis with DRIMSeq and stageR.")
 opt <- parse_args(parser)
 
-required <- c("metadata", "atlas", "counts_dir", "contrasts", "outdir")
+use_matrix <- !is.null(opt$count_matrix)
+required <- c("metadata", "contrasts", "outdir", if (!use_matrix) c("atlas", "counts_dir"))
 missing_args <- required[vapply(required, function(x) is.null(opt[[x]]), logical(1))]
 if (length(missing_args) > 0) {
   print_help(parser)
   stop("Missing required argument(s): ",
        paste0("--", gsub("_", "-", missing_args), collapse = ", "), call. = FALSE)
 }
-for (f in c("metadata", "atlas", "contrasts")) {
+for (f in c("metadata", "contrasts", if (use_matrix) "count_matrix" else "atlas")) {
   if (!file.exists(opt[[f]])) stop("File not found: ", opt[[f]], call. = FALSE)
 }
-if (!dir.exists(opt$counts_dir)) stop("Counts directory not found: ", opt$counts_dir, call. = FALSE)
+if (!use_matrix && !dir.exists(opt$counts_dir)) stop("Counts directory not found: ", opt$counts_dir, call. = FALSE)
 
 BPPARAM <- if (opt$threads > 1) MulticoreParam(workers = opt$threads) else SerialParam()
 
@@ -116,9 +124,22 @@ if (length(absent_groups) > 0) {
 }
 
 # ---- PAS atlas ---------------------------------------------------------------
-pas_data <- fread(opt$atlas,
-                  col.names = c("seqnames", "start", "end", "id", "score",
-                                "strand", "ensg", "hgnc", "region"))
+if (use_matrix) {
+  # The matrix carries the atlas: every PAS cluster of the run, with its gene and region
+  count_matrix <- fread(opt$count_matrix, sep = "\t", header = TRUE)
+  anno_cols <- c("pas_id", "chr", "start", "end", "strand", "gene_id", "gene_name", "region")
+  absent_cols <- setdiff(anno_cols, names(count_matrix))
+  if (length(absent_cols) > 0) {
+    stop("Count matrix lacks column(s): ", paste(absent_cols, collapse = ", "), call. = FALSE)
+  }
+  count_matrix[, gene_name := as.character(gene_name)]
+  pas_data <- count_matrix[, .(seqnames = chr, start, end, id = pas_id, score = 0L,
+                               strand, ensg = gene_id, hgnc = gene_name, region)]
+} else {
+  pas_data <- fread(opt$atlas,
+                    col.names = c("seqnames", "start", "end", "id", "score",
+                                  "strand", "ensg", "hgnc", "region"))
+}
 if (opt$utr3_only) pas_data <- pas_data[region == "UTR3"]
 pas_data[, num_pas := .N, by = ensg]
 multi_pas_ids <- pas_data[num_pas > 1, id]
@@ -129,22 +150,43 @@ polyA_coords <- as.data.frame(
 
 # ---- Counts ------------------------------------------------------------------
 used_samples <- samples$sample_id[samples$group %in% used_groups]
-count_files  <- file.path(opt$counts_dir, paste0(file_ids[used_samples], opt$count_suffix))
-absent_files <- count_files[!file.exists(count_files)]
-if (length(absent_files) > 0) {
-  stop("Count file(s) not found:\n  ", paste(absent_files, collapse = "\n  "), call. = FALSE)
-}
+if (use_matrix) {
+  # The QuantSeq pipeline names samples with every character outside [A-Za-z0-9_.-]
+  # replaced by '_', so look sample sheet names up the same way
+  matrix_names <- gsub("[^A-Za-z0-9_.-]", "_", file_ids[used_samples])
+  if (anyDuplicated(matrix_names)) {
+    stop("Sample names become identical in the count matrix: ",
+         paste(unique(file_ids[used_samples][duplicated(matrix_names) |
+                                             duplicated(matrix_names, fromLast = TRUE)]),
+               collapse = ", "), call. = FALSE)
+  }
+  absent_samples <- file_ids[used_samples][!matrix_names %in% names(count_matrix)]
+  if (length(absent_samples) > 0) {
+    stop("Sample(s) not found in the count matrix: ", paste(absent_samples, collapse = ", "),
+         "\n  Matrix samples: ", paste(setdiff(names(count_matrix), c(anno_cols, "pas_pos")),
+                                       collapse = ", "), call. = FALSE)
+  }
+  message("Reading ", length(used_samples), " samples from the count matrix...")
+  count_data <- count_matrix[, c("pas_id", "gene_id", "gene_name", matrix_names), with = FALSE]
+  setnames(count_data, c("PAS", "ensg", "hgnc", used_samples))
+} else {
+  count_files  <- file.path(opt$counts_dir, paste0(file_ids[used_samples], opt$count_suffix))
+  absent_files <- count_files[!file.exists(count_files)]
+  if (length(absent_files) > 0) {
+    stop("Count file(s) not found:\n  ", paste(absent_files, collapse = "\n  "), call. = FALSE)
+  }
 
-message("Reading ", length(count_files), " count files...")
-count_list <- Map(function(f, s) {
-  fread(f, select = c(4, 7, 8, 10), col.names = c("PAS", "ensg", "hgnc", s))
-}, count_files, used_samples)
+  message("Reading ", length(count_files), " count files...")
+  count_list <- Map(function(f, s) {
+    fread(f, select = c(4, 7, 8, 10), col.names = c("PAS", "ensg", "hgnc", s))
+  }, count_files, used_samples)
 
-count_data <- Reduce(function(x, y) merge(x, y, by = c("PAS", "ensg", "hgnc")), count_list)
-max_rows <- max(vapply(count_list, nrow, integer(1)))
-if (nrow(count_data) < max_rows) {
-  warning(max_rows - nrow(count_data),
-          " PAS were not present in every count file and were dropped by the merge.")
+  count_data <- Reduce(function(x, y) merge(x, y, by = c("PAS", "ensg", "hgnc")), count_list)
+  max_rows <- max(vapply(count_list, nrow, integer(1)))
+  if (nrow(count_data) < max_rows) {
+    warning(max_rows - nrow(count_data),
+            " PAS were not present in every count file and were dropped by the merge.")
+  }
 }
 
 count_data <- count_data[ensg != "intergenic" & PAS %in% multi_pas_ids]

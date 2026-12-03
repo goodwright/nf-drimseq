@@ -1,0 +1,148 @@
+{
+    "inputs": [
+        {
+            "name": "QuantSeq run",
+            "description": "The QuantSeq execution whose polyA site counts are tested. Choosing it fills in the count matrix.",
+            "advanced": false,
+            "from_execution": true,
+            "params": {
+                "count_matrix": {
+                    "name": "PAS count matrix",
+                    "type": "data",
+                    "pattern": "pas_counts\\.tsv$",
+                    "required": true,
+                    "execution_output": {
+                        "process": "APA_QUANTIFY",
+                        "pattern": "pas_counts\\.tsv$"
+                    },
+                    "description": "The PAS x sample count matrix (apa.pas_counts.tsv) from a QuantSeq run. The run must not have skipped APA quantification."
+                }
+            }
+        },
+        {
+            "name": "Samples",
+            "description": "The samples to compare and their conditions.",
+            "advanced": false,
+            "params": {
+                "metadata": {
+                    "name": "Samples",
+                    "type": "csv",
+                    "takes_samples": true,
+                    "sample_types": [
+                        "RNA-Seq"
+                    ],
+                    "required": true,
+                    "description": "Pick the samples from the QuantSeq run to compare and give each a condition. Samples not used in any comparison are ignored.",
+                    "columns": [
+                        {
+                            "name": "SampleName",
+                            "type": "string",
+                            "from_sample": "name",
+                            "required": true,
+                            "render": true
+                        },
+                        {
+                            "name": "Condition",
+                            "type": "string",
+                            "required": true,
+                            "render": true
+                        }
+                    ]
+                },
+                "control_condition": {
+                    "name": "Control condition",
+                    "type": "string",
+                    "required": true,
+                    "description": "The reference condition. Every other condition in the sample table is compared with it, unless Comparisons is set."
+                },
+                "comparisons": {
+                    "name": "Comparisons",
+                    "type": "string",
+                    "default": "",
+                    "required": false,
+                    "description": "Optional. Test only these comparisons, written treatment:control and separated by commas, e.g. KD:WT,OE:WT. Overrides Control condition."
+                }
+            }
+        },
+        {
+            "name": "Settings",
+            "description": "Filtering and significance thresholds.",
+            "advanced": false,
+            "params": {
+                "utr3_only": {
+                    "name": "3' UTR PAS only",
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Test only PAS annotated in 3' UTRs (tandem UTR APA)."
+                },
+                "padj": {
+                    "name": "Adjusted p-value threshold",
+                    "type": "number",
+                    "default": 0.05,
+                    "description": "stageR two-stage adjusted p-value threshold for significant PAS."
+                },
+                "min_change": {
+                    "name": "Min change in PAS usage",
+                    "type": "number",
+                    "default": 0.1,
+                    "description": "Minimum absolute change in PAS usage (fraction of the gene's reads) for a significant PAS."
+                }
+            }
+        },
+        {
+            "name": "Advanced settings",
+            "description": "DRIMSeq filtering.",
+            "advanced": true,
+            "params": {
+                "min_gene_expr": {
+                    "name": "Min gene count",
+                    "type": "number",
+                    "default": 10,
+                    "description": "DRIMSeq dmFilter min_gene_expr: minimum gene count in 75% of the samples of the comparison."
+                },
+                "min_feature_expr": {
+                    "name": "Min PAS count",
+                    "type": "number",
+                    "default": 5,
+                    "description": "DRIMSeq dmFilter min_feature_expr: minimum PAS count in 75% of the samples of the smaller group."
+                },
+                "seed": {
+                    "name": "Random seed",
+                    "type": "number",
+                    "default": 42,
+                    "description": "Random seed for DRIMSeq."
+                }
+            }
+        }
+    ],
+    "outputs": [
+        {
+            "name": "Significant PAS",
+            "description": "PAS passing the adjusted p-value and usage-change thresholds, one file per comparison, with usage in each condition.",
+            "process": "DRIMSEQ",
+            "filetype": "csv",
+            "pattern": "sig_polyA_sites_.*\\.csv$"
+        },
+        {
+            "name": "All tested PAS",
+            "description": "Every tested PAS with two-stage adjusted p-values and usage in each condition, one file per comparison.",
+            "process": "DRIMSEQ",
+            "filetype": "csv",
+            "pattern": "all_polyA_sites_.*\\.csv$"
+        },
+        {
+            "name": "Proximal/distal shift",
+            "description": "The two most-used PAS per gene, labelled proximal and distal, with the proximal-to-distal usage shift, one file per comparison.",
+            "process": "DRIMSEQ",
+            "filetype": "csv",
+            "pattern": "top2_.*_sites_with_positional_info\\.csv$"
+        },
+        {
+            "name": "Run info",
+            "description": "Parameters and R session info.",
+            "process": "DRIMSEQ",
+            "filetype": "txt",
+            "pattern": "run_info\\.txt$"
+        }
+    ]
+}
