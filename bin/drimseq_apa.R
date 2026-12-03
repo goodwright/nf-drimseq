@@ -190,6 +190,19 @@ if (use_matrix) {
 }
 
 count_data <- count_data[ensg != "intergenic" & PAS %in% multi_pas_ids]
+
+# stageR joins gene and PAS IDs with ':' and splits them again, so an ID containing ':'
+# (the QuantSeq pas_id, chr:pos:strand) loses everything after it and no PAS survives the
+# joins below. Use '|' inside the analysis and restore ':' in the output files.
+id_cols <- c(count_data$PAS, count_data$ensg, count_data$hgnc)
+has_colon <- any(grepl(":", id_cols, fixed = TRUE))
+if (has_colon && any(grepl("|", id_cols, fixed = TRUE))) {
+  stop("PAS or gene IDs contain both ':' and '|', which stageR cannot handle.", call. = FALSE)
+}
+encode_id  <- if (has_colon) function(x) chartr(":", "|", x) else identity
+restore_id <- if (has_colon) function(x) chartr("|", ":", x) else identity
+count_data[, `:=`(PAS = encode_id(PAS), ensg = encode_id(ensg), hgnc = encode_id(hgnc))]
+polyA_coords$feature_id <- encode_id(polyA_coords$feature_id)
 count_data[, gene_id := paste0(hgnc, "_", ensg)]
 count_data[, feature_id := PAS]
 counts_df <- as.data.frame(count_data[, c("gene_id", "feature_id", used_samples), with = FALSE])
@@ -247,7 +260,12 @@ run_contrast <- function(groups, counts_df, samples) {
   all_sites <- inner_join(two_stage_padj, res_sites, by = c("gene_id", "feature_id")) %>%
     inner_join(polyA_coords, by = "feature_id") %>%
     # split on the last underscore so gene symbols containing '_' stay intact
-    separate(gene_id, into = c("gene_name", "ensembl_ID"), sep = "_(?=[^_]+$)")
+    separate(gene_id, into = c("gene_name", "ensembl_ID"), sep = "_(?=[^_]+$)") %>%
+    mutate(gene_name = restore_id(gene_name), ensembl_ID = restore_id(ensembl_ID),
+           feature_id = restore_id(feature_id))
+  if (nrow(all_sites) == 0 && nrow(res_sites) > 0) {
+    stop("No tested PAS could be matched back to the atlas; check the PAS IDs.", call. = FALSE)
+  }
 
   sig_sites <- all_sites %>%
     filter(twostep_feature_padj <= opt$padj & abs(change_in_usage) >= opt$min_change)
