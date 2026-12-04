@@ -2,14 +2,14 @@
     "inputs": [
         {
             "name": "QuantSeq run",
-            "description": "The QuantSeq execution whose polyA site counts are tested. Choosing it fills in the count matrix.",
+            "description": "The QuantSeq execution whose polyA site counts are tested. Use \"Manually select files\" and pick the run's apa.pas_counts.tsv.",
             "advanced": false,
             "from_execution": true,
             "params": {
                 "count_matrix": {
                     "name": "PAS count matrix",
                     "type": "data",
-                    "pattern": "pas_counts\\.tsv$",
+                    "pattern": "apa\\.pas_counts\\.tsv$",
                     "required": true,
                     "execution_output": {
                         "process": "APA_QUANTIFY",

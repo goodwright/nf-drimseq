@@ -86,7 +86,7 @@ On a SLURM cluster, the head job can itself be submitted as a batch job: edit th
 
 ## Running on Flow
 
-The pipeline runs on [Flow](https://flow.bio) after the QuantSeq pipeline. The Flow form is `flow/schema.json`: pick a QuantSeq run (its `apa.pas_counts.tsv` is filled in), pick the samples to compare and give each a condition, and set the control condition. Register the version with path `main.nf`, schema path `flow/schema.json` and config paths `nextflow.config,flow/flow.config`, and allow it to take QuantSeq executions as input. `flow/flow.config` sets the Docker image and makes a failed contrast fail the run, after the other contrasts finish.
+The pipeline runs on [Flow](https://flow.bio) after the QuantSeq pipeline. The Flow form is `flow/schema.json`: pick a QuantSeq run (its `apa.pas_counts.tsv` is filled in), pick the samples to compare and give each a condition, and set the control condition. Register the version with path `main.nf`, schema path `flow/schema.json` and config paths `nextflow.config,flow/flow.config`. Flow's "Fileset Pipeline Versions" list only offers genome-preparation pipelines, so a QuantSeq run can't be set as the upstream there; users pick the run's `apa.pas_counts.tsv` with "Manually select files" (the picker only shows files of that name). `flow/flow.config` sets the Docker image and makes a failed contrast fail the run, after the other contrasts finish.
 
 ## Behaviour
 
