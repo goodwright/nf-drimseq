@@ -35,6 +35,23 @@ Examples of every input file are in `test_data/`.
 | `--counts_dir` | Folder of per-sample count BEDs, named `<SampleName><count_suffix>` |
 | `--contrasts` | Tab-separated, with columns `contrast`, `control` and `treatment`. Control and treatment must match values in `Condition`. |
 
+The sample sheet may also be comma-separated.
+
+Instead of `--atlas` and `--counts_dir`, the counts can be given as one matrix:
+
+| Parameter | File |
+|---|---|
+| `--count_matrix` | PAS x sample count matrix, the `apa.pas_counts.tsv` written by the QuantSeq pipeline ([goodwright/nf-quantseq](https://github.com/goodwright/nf-quantseq)): columns `pas_id`, `chr`, `start`, `end`, `strand`, `pas_pos`, `gene_id`, `gene_name`, `region`, then one column per sample. Sample names are matched after replacing every character other than letters, digits, `_`, `.` and `-` with `_`, as the QuantSeq pipeline does. |
+
+Instead of `--contrasts`, the comparisons can be given on the command line:
+
+| Option | Meaning |
+|---|---|
+| `--comparisons` | `treatment:control` pairs separated by commas, e.g. `KD:WT,OE:WT` |
+| `--control_condition` | Compare every other condition in the sample sheet with this one |
+
+`--contrasts` is used if given, then `--comparisons`, then `--control_condition`. Contrasts given these two ways are named `<treatment>_vs_<control>`. Unknown conditions, and samples absent from the count matrix, stop the run before any task starts.
+
 | Option | Default | Meaning |
 |---|---|---|
 | `--outdir` | `results` | Output folder |
@@ -66,6 +83,10 @@ On a SLURM cluster, the head job can itself be submitted as a batch job: edit th
 - `positional_info/top2_<contrast>_sites_with_positional_info.csv`: the two most-used PAS per gene, labelled proximal/distal, with the proximal-to-distal shift
 - `run_info/run_info_<contrast>.txt`: parameters and R sessionInfo
 - `pipeline_info/`: Nextflow timeline, report and trace
+
+## Running on Flow
+
+The pipeline runs on [Flow](https://flow.bio) after the QuantSeq pipeline. The Flow form is `flow/schema.json`: pick a QuantSeq run (its `apa.pas_counts.tsv` is filled in), pick the samples to compare and give each a condition, and set the control condition. Register the version with path `main.nf`, schema path `flow/schema.json` and config paths `nextflow.config,flow/flow.config`. Flow's "Fileset Pipeline Versions" list only offers genome-preparation pipelines, so a QuantSeq run can't be set as the upstream there; users pick the run's `apa.pas_counts.tsv` with "Manually select files" (the picker only shows files of that name). `flow/flow.config` sets the Docker image and makes a failed contrast fail the run, after the other contrasts finish.
 
 ## Behaviour
 
